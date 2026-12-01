@@ -66,6 +66,12 @@ Start with **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**. The other documents
 
 Live and under active development. Known problems are listed in [docs/CHANGES.md](docs/CHANGES.md#known-problems).
 
+## AI disclosure
+
+Parts of this project's code, tooling and documentation were written with the help of Claude, an AI model made by Anthropic, working under the
+direction of the project owner, who reviews and tests the changes before they go live. Recent commits that include AI-written changes carry
+a `Co-Authored-By` line naming Claude; older commits do not.
+
 ## License and notices
 
 This project's own code is under the BSD 3-Clause License, see [LICENSE](LICENSE). Open Toontown is under the BSD 3-Clause
