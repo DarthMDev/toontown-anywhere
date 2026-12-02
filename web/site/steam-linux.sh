@@ -197,7 +197,7 @@ say "Launcher: $LAUNCHER"
 fetch() { curl -fsSL "$1" -o "$2" 2>/dev/null || wget -q "$1" -O "$2" 2>/dev/null; }
 ICON="$DIR/icon.png"; ART="$DIR/background.jpg"
 fetch "$SITE/play/icon-512.png" "$ICON" || warn "Could not download the icon (no internet?); Steam will use its default."
-fetch "$SITE/_ui/background.jpg" "$ART" || warn "Could not download the artwork; Steam will use its default."
+fetch "$SITE/_ui/sky.jpg" "$ART" || warn "Could not download the artwork; Steam will use its default."
 
 cat > "$DESKTOP_FILE" <<EOF
 [Desktop Entry]

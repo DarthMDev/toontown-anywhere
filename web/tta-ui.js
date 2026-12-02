@@ -215,7 +215,7 @@
   async function loadArt() {
     try {
       if (typeof caches === 'undefined') {                       // not a secure page: no Cache API, just fetch the two pictures
-        const urls = await Promise.all([prefs.base + '/_ui/background.jpg', prefs.base + '/_ui/logo.png'].map(async (u) => {
+        const urls = await Promise.all([prefs.base + '/_ui/sky.jpg', prefs.base + '/_ui/logo.png'].map(async (u) => {
           const r = await fetch(u, { cache: 'no-store' }); return r.ok ? URL.createObjectURL(await r.blob()) : null; }));
         if (urls[0]) {          // the logo is optional: the sky alone is enough
           bgImg.src = urls[0]; if (urls[1]) logo.src = urls[1];
@@ -238,7 +238,7 @@
         if (!r && status !== 404) r = await cache.match(url);
         return r ? URL.createObjectURL(await r.blob()) : null;
       };
-      const [b, l] = await Promise.all([get(prefs.base + '/_ui/background.jpg'), get(prefs.base + '/_ui/logo.png')]);
+      const [b, l] = await Promise.all([get(prefs.base + '/_ui/sky.jpg'), get(prefs.base + '/_ui/logo.png')]);
       if (b) {
         bgImg.src = b; if (l) logo.src = l;
         await Promise.all([bgImg.decode().catch(() => {}), logo.decode().catch(() => {})]);

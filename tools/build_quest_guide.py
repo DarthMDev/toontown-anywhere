@@ -215,7 +215,7 @@ def area_for(t):
 
 
 PLAY_URL = 'https://toontown.puffsco.com/play/'
-# the game page's cloud sky (_ui/background.jpg on the web server), built into the page so it also shows offline
+# the game page's cloud sky (_ui/sky.jpg on the web server), built into the page so it also shows offline
 BG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'guide_background.jpg')
 HERO_BG = ('url(data:image/jpeg;base64,%s)' % base64.b64encode(open(BG_FILE, 'rb').read()).decode()) if os.path.exists(BG_FILE) else ''
 

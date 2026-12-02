@@ -14,7 +14,7 @@ What runs on the phone. How it fits together is in [../docs/ARCHITECTURE.md](../
 | `NOTICE.txt` | The licence notice packed into the code pack |
 
 Not in the repository: the game's art, sound and data (your Open Toontown `resources/`), the `_ui/` pictures the page
-uses (`background.jpg` for the sky and the Toon font `ToonDisplay.ttf`; the page works without them, with a plain
+uses (`sky.jpg` for the sky and the Toon font `ToonDisplay.ttf`; the page works without them, with a plain
 background and system fonts) and an optional `logo.png`.
 
 ## Build

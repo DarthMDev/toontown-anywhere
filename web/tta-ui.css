@@ -119,7 +119,7 @@ html, body { position: fixed; width: 100%; height: 100%; overflow: hidden; }
 #tta-detail { text-shadow: 0 1px 3px rgba(20,51,115,.7); color: rgba(255,255,255,.92); }
 
 /* the same cloud-sky picture the loading screen uses, behind the turn-your-phone and add-to-home-screen screens */
-#tta-rotate, #tta-install { background: #2f86e8 url(_ui/background.jpg) center / cover no-repeat; }
+#tta-rotate, #tta-install { background: #2f86e8 url(_ui/sky.jpg) center / cover no-repeat; }
 #tta-install .box { padding: 22px 18px; border-radius: 28px; background: rgba(20, 70, 190, .45); box-shadow: 0 6px 0 rgba(10, 40, 120, .3), inset 0 0 0 3px rgba(255,255,255,.35); }
 
 /* iPhone: let the full-screen pages reach under the bottom toolbar instead of stopping above it */
