@@ -15,6 +15,47 @@ $ROOT/build/  the Dockerfile and the files it copies in (from the fork's `docker
 The container is called `ot-live`. On our server the Docker config folder is not readable by the normal user, so every
 `docker` command is run with `DOCKER_CONFIG=/tmp/dc` (a writable empty folder). Leave that off elsewhere.
 
+## The live server on ts1 (since 2026-12-02): read this before changing anything
+
+Everything below was written for the old home server (the Zima). The live game now runs on **ts1** (Debian VM, `ssh ts1`, user
+`admin`), and it is set up differently. The differences that matter:
+
+| | Old (Zima) | Now (ts1) |
+|---|---|---|
+| **Where the game's code lives** | `$ROOT/src` is mounted into the container, so copying a file there and restarting changed the server | **Inside the image.** Only data folders are mounted (`src/estate_data`, `src/data`, `src/resources`, `src/astron/databases`, `ot/src/config`, `data`, `web`). Copying code into `/opt/ot-live/src/toontown` (etc.) does **nothing** |
+| **Docker** | `DOCKER_CONFIG=/tmp/dc docker ...` | `sudo docker ...` (admin is not in the docker group) |
+| **Root folder** | `/DATA/AppData/ot-live` | `/opt/ot-live` (web in `/opt/ot-live/web`, data in `/opt/ot-live/data`) |
+| **Direct game connection** | `ot-direct` Caddy behind a router forward | `ot-direct` Caddy on the VM's own ports 80/443/4443, `ws.puffsco.com` points at the VM |
+| **Tunnel** | `cloudflared` container | `cloudflared` systemd service (`/etc/cloudflared/token`) |
+| **Backups** | in the container only | systemd timer `ot-backup.timer`, 03:00 Central, `/var/backups/ot-live` (30 kept, root only) |
+| **Memory** | shared host | container limit 12 GB |
+| **Dev instance** | `ot-test` on the Zima, port 7381 (a snapshot, older than the repo) | still on the Zima |
+
+### Changing server code on ts1
+
+Use the script, never a plain copy to the host:
+
+```
+ops/deploy/ts1_push_server_code.sh <checkout> etc/toon.dc toontown/chat/ChatAgentUD.py ... --restart --commit
+```
+
+It copies the files into the running container, checks them, restarts and waits for the districts, and `--commit` saves the container
+as the `:vps` image (otherwise a container recreate silently goes back to the old code; the previous image is kept as
+`:vps-before-<tag>`). `auth_service.py` and the nginx config are also inside the image: copy them into the container and run
+`python /tmp/restart_auth_service.py` / `nginx -s reload`, then `--commit` style `docker commit`.
+
+### Anything that changes `etc/toon.dc` or `etc/otp.dc`
+
+The server and the code pack must have the same DC hash or Astron throws every player out (error 125, "Your installed files appear to
+be invalid"). **Order matters: server first, then the pack.** Check with the tool that asks the *running* server:
+
+```
+python tools/probe_server_dc_hash.py https://toontown.puffsco.com        # needs: pip install panda3d==1.10.16
+```
+
+Run it before publishing the pack (it must say the server expects the pack's hash) and again after. The old
+`check_pack_matches_server.py` compares files, not the running server, and must not be trusted for this.
+
 ## Everyday
 
 ### Start, stop, restart

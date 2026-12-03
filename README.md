@@ -32,7 +32,8 @@ Good to know:
 
 To find and fix crashes, the page sends **error and crash information** to the game's server: Python error messages, page errors, lost
 connections, the kind of phone and browser, the screen size, and the **sign-in name** (never the password). It does not record
-touches, chat or screenshots. A report is kept only on that server and is read only by the developer when a bug is being looked at.
+touches, ordinary chat or screenshots. The server's word filter keeps a short record of a message only when it catches a word that is not
+allowed (who said it, and what), so that repeat offenders can be muted and moderators can look into it. A report is kept only on that server and is read only by the developer when a bug is being looked at.
 Opening the page with `?log=1` added to the address turns on a fuller log for that visit, which a player may be asked to use when a
 specific problem is being chased.
 
