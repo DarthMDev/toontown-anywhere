@@ -42,3 +42,5 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 2. Other components
 -------------------
 Built with Panda3D and pygbag. Their licenses apply to those components; see the respective projects.
+Browsers that cannot play Ogg Vorbis themselves (Safari before 17.4) use @wasm-audio-decoders/ogg-vorbis 0.1.20 (tta-vorbis.js): MIT License,
+Copyright 2021-2025 Ethan Halsall, built on libvorbis and libogg (BSD licenses, Copyright Xiph.Org Foundation).

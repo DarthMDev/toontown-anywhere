@@ -53,7 +53,12 @@
         const a = new Audio(SILENT); a.loop = false;
         const slot = { el: a, id: 0, gain: null };
         try { const src = c.createMediaElementSource(a); slot.gain = c.createGain(); src.connect(slot.gain); slot.gain.connect(master); } catch (e) { log('media source failed ' + e); }
-        a.addEventListener('error', () => complain('music element error code ' + (a.error && a.error.code) + ' ' + (a.error && a.error.message || '') + ' src ' + String(a.src).slice(0, 30)));
+        a.addEventListener('error', () => {
+          complain('music element error code ' + (a.error && a.error.code) + ' ' + (a.error && a.error.message || '') + ' src ' + String(a.src).slice(0, 30));
+          // code 4: this browser cannot play the file (Ogg Vorbis before Safari 17.4). Play the track through the built-in decoder instead.
+          const v = slot.id ? voices.get(slot.id) : null;
+          if (a.error && a.error.code === 4 && a.src !== SILENT && v && v.args && !v.dec && !v.dead) { useJsOgg('music element'); const ar = v.args; slot.id = 0; A.play.apply(null, ar); }
+        });
         a.play().then(() => a.pause()).catch(() => {});
         pool.push(slot);
       }
@@ -99,6 +104,91 @@
     else stalled = 0;
   }, 2000);
 
+  // Ogg Vorbis for browsers that cannot play it. Safari before 17.4 (iPhones on iOS 16 and 17.0-17.3) refuses every one of the game's sounds, so
+  // those players hear nothing. Such a browser is found out the first time it refuses a file; from then on a small WebAssembly decoder
+  // (tta-vorbis.js, libvorbis) does the decoding: short sounds become Web Audio buffers as before, music is decoded a few seconds ahead of
+  // the play position and queued, so a whole track is never held in memory. Add ?jsogg=1 to the page address to force this path.
+  let jsOgg = false, nativeOk = false;
+  try { if (/[?&]jsogg=1/.test(location.search)) jsOgg = true; } catch (e) {}
+  let vorbisP = null;
+  function vorbisLib() {
+    if (!vorbisP) vorbisP = new Promise((res, rej) => {
+      const s = document.createElement('script'); s.src = 'tta-vorbis.js?v=1';
+      s.onload = () => { const L = window['ogg-vorbis-decoder']; if (L && L.OggVorbisDecoder) res(L); else rej(new Error('decoder missing')); };
+      s.onerror = () => rej(new Error('decoder did not load'));
+      document.head.appendChild(s);
+    });
+    vorbisP.catch(() => { vorbisP = null; });
+    return vorbisP;
+  }
+  function useJsOgg(why) {
+    if (jsOgg) return;
+    jsOgg = true; complain('this browser cannot play Ogg Vorbis (' + why + '): using the built-in decoder');
+    vorbisLib().catch(() => {});
+  }
+  const isOgg = (ab) => ab.byteLength > 4 && new Uint8Array(ab, 0, 4).join() === '79,103,103,83';     // "OggS"
+  let sfxDec = null, sfxQ = Promise.resolve();
+  // a whole short sound -> an AudioBuffer (decoded one at a time on one shared decoder)
+  function jsDecode(ab) {
+    const job = sfxQ.then(async () => {
+      if (!sfxDec) { const L = await vorbisLib(); const d = new L.OggVorbisDecoder(); await d.ready; sfxDec = d; }
+      const r = await sfxDec.decodeFile(new Uint8Array(ab));
+      await sfxDec.reset();
+      if (!r || !r.samplesDecoded || !r.channelData.length) throw new Error('nothing decoded');
+      const b = context().createBuffer(r.channelData.length, r.samplesDecoded, r.sampleRate);
+      r.channelData.forEach((ch, i) => b.getChannelData(i).set(ch));
+      return b;
+    });
+    sfxQ = job.catch(() => { sfxDec = null; });
+    return job;
+  }
+  A.jsogg = { decode: jsDecode, force: () => { jsOgg = true; } };      // (for tests)
+
+  // music: decode ~3 seconds of the file at a time and queue it a few seconds ahead of what is playing
+  const CHUNK = 48 * 1024, AHEAD = 6;
+  async function jsMusic(v, path, vol, loop, offset) {
+    const c = context(); if (!c) return;
+    const ab = await fileBuffer(path); if (v.dead) return;
+    const u8 = new Uint8Array(ab);
+    const L = await vorbisLib(); if (v.dead) return;
+    const dec = new L.OggVorbisDecoder(); await dec.ready; if (v.dead) { dec.free(); return; }
+    v.dec = dec; v.srcs = new Set();
+    const g = c.createGain(); g.gain.value = vol; g.connect(master); v.gain = g;
+    let pos = 0, nextT = 0, skip = Math.max(0, offset || 0), eof = false, plays = 0, busy = false;
+    const queue = (r) => {
+      let n = r.samplesDecoded; if (!n || !r.channelData.length) return;
+      let chans = r.channelData;
+      if (skip > 0) {                                  // start part-way into the track
+        const drop = Math.min(n, Math.floor(skip * r.sampleRate)); skip -= drop / r.sampleRate;
+        if (drop >= n) return;
+        chans = chans.map((ch) => ch.subarray(drop)); n -= drop;
+      }
+      const b = c.createBuffer(chans.length, n, r.sampleRate);
+      chans.forEach((ch, i) => b.getChannelData(i).set(ch));
+      const s = c.createBufferSource(); s.buffer = b; s.connect(g);
+      const t = Math.max(nextT, c.currentTime + 0.05); s.start(t); nextT = t + b.duration;
+      v.srcs.add(s); s.onended = () => { v.srcs.delete(s); if (eof && !v.srcs.size && !v.dead && voices.get(v.id) === v) voices.delete(v.id); };
+      v.ended = nextT;
+    };
+    async function pump() {
+      if (v.dead || busy) return; busy = true;
+      try {
+        while (!v.dead && !eof && (nextT - c.currentTime) < AHEAD) {
+          if (pos < u8.length) { const r = await dec.decode(u8.subarray(pos, pos + CHUNK)); pos += CHUNK; if (!v.dead) queue(r); }
+          else {
+            const r = await dec.flush(); if (!v.dead) queue(r);
+            if (loop && ++plays < 100000 && !v.dead) { await dec.reset(); pos = 0; skip = 0; }
+            else eof = true;
+          }
+        }
+      } catch (e) { complain('music decode failed ' + path + ' ' + e); v.dead = true; }
+      busy = false;
+      if (!v.dead && !eof) v.timer = setTimeout(pump, 400);
+    }
+    log('music (decoder) ' + path.slice(path.lastIndexOf('/') + 1) + ' loop ' + !!loop);
+    pump();
+  }
+
   function bytes(path) { return window.FS.readFile(path); }
   const lazy = (path) => !!(window.tta && window.tta.lazyHas && window.tta.lazyHas(path));     // low-memory mode: this file stays in the saved pack, not in memory
   // the file's bytes as an ArrayBuffer (a promise: a lazy file is read from the saved pack)
@@ -118,8 +208,12 @@
         if (b) { bufs.set(path, b); decoded++; bufBytes += b.length * b.numberOfChannels * 4; while (bufBytes > cap() && bufs.size > 1) { const k = bufs.keys().next().value; const o = bufs.get(k); bufs.delete(k); bufBytes -= o.length * o.numberOfChannels * 4; evicted++; } }
         res(b || null);
       };
-      try { const r = c.decodeAudioData(ab, done, (e) => { log('decode failed ' + path + ' ' + (e && e.message)); done(null); }); if (r && r.catch) r.catch(() => {}); }
-      catch (e) { log('decode threw ' + path); done(null); }
+      const viaJs = (buf) => jsDecode(buf).then(done, (e) => { complain('built-in decoder failed ' + path + ' ' + (e && e.message)); done(null); });
+      if (jsOgg && isOgg(ab)) { viaJs(ab); return; }
+      const spare = (!nativeOk && isOgg(ab)) ? ab.slice(0) : null;       // decodeAudioData takes the original away; keep a copy in case the browser refuses it
+      const failed = (e) => { if (spare) { useJsOgg('decodeAudioData: ' + (e && e.message)); viaJs(spare); } else { log('decode failed ' + path + ' ' + (e && e.message)); done(null); } };
+      try { const r = c.decodeAudioData(ab, (b) => { nativeOk = true; done(b); }, failed); if (r && r.catch) r.catch(() => {}); }
+      catch (e) { failed(e); }
       }
     });
     pend.set(path, p); return p;
@@ -129,6 +223,9 @@
   function stopVoice(id) {
     const v = voices.get(id); if (!v) return;
     v.dead = true; voices.delete(id);
+    if (v.timer) clearTimeout(v.timer);
+    if (v.srcs) { v.srcs.forEach((s) => { try { s.onended = null; s.stop(); } catch (e) {} }); v.srcs.clear(); }
+    if (v.dec) { try { v.dec.free(); } catch (e) {} v.dec = null; }
     try { if (v.src) { v.src.onended = null; v.src.stop(); } } catch (e) {}
     try { if (v.gain) v.gain.disconnect(); } catch (e) {}
     if (v.el) { try { v.el.pause(); } catch (e) {} v.slot.id = 0; }
@@ -149,7 +246,11 @@
   }
   A.play = function (id, path, vol, loop, offset, isLong) {
     stopVoice(id);
-    const v = { dead: false }; voices.set(id, v);
+    const v = { dead: false, id, args: [id, path, vol, loop, offset, isLong] }; voices.set(id, v);
+    if (isLong && jsOgg) {                       // this browser cannot play Ogg Vorbis: decode it ourselves
+      jsMusic(v, path, vol, loop, offset).catch((e) => complain('music failed ' + path + ' ' + e));
+      return;
+    }
     if (isLong) {
       const slot = pool.find((s) => !s.id) || pool[0];
       if (!slot) { log('no audio element'); return; }
