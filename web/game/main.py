@@ -892,10 +892,11 @@ def TTA_mark(msg):
 
 
 async def main():
+    _aio = asyncio       # a local name: the browser runner can wipe this module's globals, and a lookup of `asyncio` then killed the frame pump (NameError)
     TTA.pyReady = True
     print("web: ready, waiting for the page to download the game files and sign in")
     while not bool(TTA.go) and not bool(TTA.dbg):
-        await asyncio.sleep(0.1)
+        await _aio.sleep(0.1)
     cookie = str(TTA.cookie)
     webnet.WS_URL = str(TTA.wsUrl)
     os.makedirs("logs", exist_ok=True)
@@ -1027,6 +1028,7 @@ async def main():
         except BaseException:
             return "place=?"
 
+    _sf = {"n": 0}                                    # how many steps have raised
     _pf = {"last": None, "dts": [], "steps": []}      # frame timing: how long frames take, and how much of that is the game's own step
     while True:
         b = getattr(builtins, "base", None)
@@ -1040,9 +1042,13 @@ async def main():
                 _pf["last"] = _t0
                 _pf["steps"].append((_t1 - _t0) * 1000.0)
             except BaseException:
-                print("web: STEP FAILED")
-                print(traceback.format_exc())
-                await asyncio.sleep(1)
+                # A step that raises (a game task throwing) used to cost a full second here, so one repeating error left the game at about
+                # 1 fps while the page's own counter still said 60. Keep going at once; log the first few and then only every 100th.
+                _sf["n"] += 1
+                if _sf["n"] <= 3 or _sf["n"] % 100 == 0:
+                    print("web: STEP FAILED (%d so far)" % _sf["n"])
+                    print(traceback.format_exc())
+                await _aio.sleep(0)
             # The browser runner may execute ToontownStart as __main__, which can disturb this module's import globals.
             # Keep these bridges on builtins so reconnects cannot kill the frame pump with NameError.
             try:
@@ -1094,7 +1100,7 @@ async def main():
                 if _PERF["slow"] or _PERF["gc"]:
                     print("web: hitches in that window: loads", _PERF["slow"][-8:], "| gc", _PERF["gc"][-6:])
                     _PERF["slow"], _PERF["gc"] = [], []
-        await asyncio.sleep(0)
+        await _aio.sleep(0)
 
 
 asyncio.run(main())
