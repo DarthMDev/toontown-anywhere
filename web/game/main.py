@@ -931,6 +931,10 @@ async def main():
         except Exception:
             pass
         user = cookie.split(":")[0] or "dev"
+        # The page sends "name:session-token" (a token is "name|expires|version|signature"). A page from before tokens sent
+        # "name:password" - that is never passed on; the bare name is used, which a server that wants tokens turns away.
+        _tok = cookie.split(":", 1)[1] if ":" in cookie else ""
+        playToken = _tok if (_tok.count("|") == 3 and _tok.split("|")[0] == user) else user
         os.environ["LOGIN_TOKEN"] = user
         import runpy
         _out, _err = sys.stdout, sys.stderr
@@ -939,7 +943,7 @@ async def main():
 
         class WebLauncher(ToontownDummyLauncher):
             def getPlayToken(self):
-                return user
+                return playToken
 
         builtins.launcher = WebLauncher()
 

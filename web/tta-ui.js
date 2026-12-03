@@ -660,7 +660,11 @@
   function showLogin() {
     showLoad(false); login.style.display = ''; cardClose();
     uField.value = LS.getItem(prefs.userKey) || '';
+    // The page no longer keeps the password. A device that still has one from an older version uses it for this one sign-in
+    // (then the saved copy is gone); after that the page holds only a session token.
     pField.value = LS.getItem(prefs.userKey + '.pw') || '';
+    try { LS.removeItem(prefs.userKey + '.pw'); } catch (e) { }
+    pField.placeholder = LS.getItem(prefs.userKey + '.tok') ? 'Saved: just tap PLAY' : 'Password';
     loginMessage('', false);
     relayout();
   }
@@ -668,22 +672,29 @@
     try {
       const r = await fetch(prefs.base + path, { method: 'POST', body: text, headers: { 'Content-Type': 'text/plain' } });
       const t = (await r.text()).trim();
-      if (r.status === 404) return { ok: true, tag: 'ok', text: t };
-      return { ok: r.ok, tag: r.ok ? t : '', text: t };
+      if (r.status === 404) return { ok: true, tag: 'ok', text: t, token: '' };
+      return { ok: r.ok, tag: r.ok ? t : '', text: t, token: r.ok ? (r.headers.get('X-TTA-Token') || '') : '' };
     } catch (e) { return { ok: false, tag: '', text: "Can't reach the Toontown server. Check your Wi-Fi." }; }
   }
   async function signIn() {
     const user = uField.value.trim().toLowerCase(), pw = pField.value;
-    if (!user || !pw) { loginMessage('Enter your toon name and password.', true); return; }
+    const saved = LS.getItem(prefs.userKey + '.tok') || '';
+    const useToken = !pw && !!saved && user === (LS.getItem(prefs.userKey) || '');       // nothing typed: sign in with the saved session
+    if (!user || (!pw && !useToken)) { loginMessage('Enter your toon name and password.', true); return; }
     if (user.includes(':')) { loginMessage("Please don't use colons in your name.", true); return; }
     playBtn.disabled = true; loginMessage('Signing in...', false);
-    const cookie = user + ':' + pw;
-    const r = await authCall('/auth', cookie);
+    const r = useToken ? await authCall('/auth/token', saved) : await authCall('/auth', user + ':' + pw);
     playBtn.disabled = false;
-    if (!r.ok) { loginMessage(r.text || 'Sign-in failed.', true); return; }
-    LS.setItem(prefs.userKey, user); LS.setItem(prefs.userKey + '.pw', pw);
+    if (!r.ok) {
+      if (useToken) { LS.removeItem(prefs.userKey + '.tok'); pField.placeholder = 'Password'; }     // the session ended (or the password changed): ask again
+      loginMessage(r.text || 'Sign-in failed.', true); return;
+    }
+    LS.setItem(prefs.userKey, user);
+    if (r.token) LS.setItem(prefs.userKey + '.tok', r.token); else LS.removeItem(prefs.userKey + '.tok');
+    const cookie = user + ':' + r.token;       // the name and the session token (a server with no tokens leaves the second part empty); never the password
+    const proof = r.token || (user + ':' + pw);  // what the recovery card sends to prove who is signed in (only used if the server has no tokens)
     const proceed = () => startGame(cookie);
-    if (r.tag === 'setup') showRecoveryCard(false, cookie, user, proceed); else proceed();
+    if (r.tag === 'setup') showRecoveryCard(false, proof, user, proceed); else proceed();
   }
   [uField, pField].forEach((f) => {
     f.setAttribute('enterkeyhint', f === pField ? 'go' : 'next');
