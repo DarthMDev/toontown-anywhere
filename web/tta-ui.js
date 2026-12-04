@@ -616,6 +616,8 @@
       let bottom = creditTop - 4;
       if (bottom - stack < minTop + 40 * sc) { bottom = legalTop; showCredit = false; }
       y0 = Math.max(minTop, Math.min(y0, bottom - stack));
+  const fb = pill('Facebook', 'facebook', 'rgb(24,119,242)', login);
+  fb.addEventListener('click', () => window.open('https://www.facebook.com/share/g/1MBDDxGoxi/?mibextid=wwXIfr', '_blank', 'noopener'));
       if (haveArt && logo.naturalWidth && login.style.display !== 'none') {
         const lt = Math.max(H * 0.04, 10), lh = Math.min(H * 0.40, 200 * sc, y0 - 6 - lt);
         if (lh < 36) logo.style.visibility = 'hidden';
@@ -646,7 +648,7 @@
     // (keep the hint and message clear of the Discord/Reddit buttons: a long message wraps instead of running under them)
     const clear = lbx + 112 * sc + 12, side = (W - 2 * clear >= 300 ? Math.max(40, clear) : 40) + 'px';
     [hint, lmsg].forEach((n) => { n.style.left = side; n.style.right = side; });
-    [credit, legal, chg, dis, red].forEach((n) => { n.style.visibility = kb ? 'hidden' : ''; });
+    [credit, legal, chg, fb, dis, red].forEach((n) => { n.style.visibility = kb ? 'hidden' : ''; });
     if (!showCredit) credit.style.visibility = 'hidden';
     logo.style.opacity = kb ? '0' : '';
     title.style.opacity = kb ? '0' : '';
@@ -659,6 +661,7 @@
   function loginMessage(m, bad) { lmsg.textContent = m; lmsg.className = bad ? 'bad' : ''; lmsg.id = 'tta-msg'; }
   function showLogin() {
     showLoad(false); login.style.display = ''; cardClose();
+    place(fb, lbx, lby - 76 * sc, 112 * sc, ph);
     uField.value = LS.getItem(prefs.userKey) || '';
     // The page no longer keeps the password. A device that still has one from an older version uses it for this one sign-in
     // (then the saved copy is gone); after that the page holds only a session token.
