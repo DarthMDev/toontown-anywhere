@@ -18,7 +18,7 @@
   // storage names that hold the downloaded game files keep their earlier names, so those 390 MB are not fetched again
   const T = window.ttr = window.tta = {   // (the game code in the server pack still looks for window.ttr)
     aa: (() => { try { return window.localStorage.getItem('tta_aa') === '0' ? '0' : '1'; } catch (e) { return '1'; } })(),
-    pyReady: false, go: false, gameConfig: '', typeBtn: '', dbg: false, safeL: 0, safeR: 0, safeT: 0, safeB: 0, vh: 0, pycode: '', winW: 0, winH: 0, mc: 0, cookie: '', inp: '0,0,0,0,0,0,0,0', camN: 0, txtIn: 0, txtSub: 0, txtVal: '',
+    pyReady: false, go: false, gameConfig: '', typeBtn: '', dbg: false, safeL: 0, safeR: 0, safeT: 0, safeB: 0, vh: 0, pycode: '', winW: 0, winH: 0, mc: 0, cookie: '', inp: '0,0,0,0,0,0,0,0', camN: 0, sprintN: 0, txtIn: 0, txtSub: 0, txtVal: '',
     // The game connection normally goes through the same address as the page (via the tunnel). A tester can use the direct route instead by opening
     // the page with ?ws=wss://ws.puffsco.com/ws (remembered on that device; ?ws=off goes back). Only addresses under our own domain are accepted:
     // the connection carries the sign-in, so a link must never be able to point it somewhere else.
@@ -431,7 +431,7 @@
     plog('JS| mem music read ' + path.slice(path.lastIndexOf('/') + 1) + ' ' + Math.round(e.size / 1024) + ' KB, ' + Math.round(performance.now() - tr) + ' ms' + (created ? ' (first read from this pack)' : '') + ', pack ' + Math.round(whole.size / 1e6) + ' MB');
     return whole.slice(e.off, e.off + e.size, 'audio/ogg');
   };
-  const ASSETS = '/data/data/game_ot/assets/';
+  const ASSETS = '/data/data/game/assets/';
   function fsWrite(path, data) {
     const FSr = window.FS;
     const dir = path.slice(0, path.lastIndexOf('/'));
@@ -598,8 +598,10 @@
   const chg = pill('Change server', null, null, login, 'light');
   const dis = pill('Discord', 'discord', 'rgb(88,101,242)', login);
   const red = pill('Reddit', 'reddit', 'rgb(255,69,0)', login);
+  const fb = pill('Facebook', 'facebook', 'rgb(24,119,242)', login);
   dis.addEventListener('click', () => window.open('https://discord.gg/f7YYstu7dA', '_blank', 'noopener'));
   red.addEventListener('click', () => window.open('https://www.reddit.com/r/ToontownAnywhere/s/p7FFnl9jGJ', '_blank', 'noopener'));
+  fb.addEventListener('click', () => window.open('https://www.facebook.com/share/g/1MBDDxGoxi/?mibextid=wwXIfr', '_blank', 'noopener'));
   let kbMode = false;
   function loginLayout() {
     const vv = window.visualViewport;
@@ -616,8 +618,6 @@
       let bottom = creditTop - 4;
       if (bottom - stack < minTop + 40 * sc) { bottom = legalTop; showCredit = false; }
       y0 = Math.max(minTop, Math.min(y0, bottom - stack));
-  const fb = pill('Facebook', 'facebook', 'rgb(24,119,242)', login);
-  fb.addEventListener('click', () => window.open('https://www.facebook.com/share/g/1MBDDxGoxi/?mibextid=wwXIfr', '_blank', 'noopener'));
       if (haveArt && logo.naturalWidth && login.style.display !== 'none') {
         const lt = Math.max(H * 0.04, 10), lh = Math.min(H * 0.40, 200 * sc, y0 - 6 - lt);
         if (lh < 36) logo.style.visibility = 'hidden';
@@ -643,6 +643,7 @@
     const pw = 126 * sc, ph = 30 * sc;
     place(chg, W - pw - 14 - SAFE.r, Math.max(SAFE.t, 6) + 8, pw, ph);
     const lby = H - Math.max(SAFE.b, 4) - 22 * sc - 8 - 30 * sc, lbx = 14 + SAFE.l;
+    place(fb, lbx, lby - 76 * sc, 112 * sc, ph);
     place(dis, lbx, lby - 38 * sc, 112 * sc, ph);
     place(red, lbx, lby, 112 * sc, ph);
     // (keep the hint and message clear of the Discord/Reddit buttons: a long message wraps instead of running under them)
@@ -661,7 +662,6 @@
   function loginMessage(m, bad) { lmsg.textContent = m; lmsg.className = bad ? 'bad' : ''; lmsg.id = 'tta-msg'; }
   function showLogin() {
     showLoad(false); login.style.display = ''; cardClose();
-    place(fb, lbx, lby - 76 * sc, 112 * sc, ph);
     uField.value = LS.getItem(prefs.userKey) || '';
     // The page no longer keeps the password. A device that still has one from an older version uses it for this one sign-in
     // (then the saved copy is gone); after that the page holds only a session token.
@@ -921,6 +921,8 @@
   const joy = el('div', 'pad', hud); joy.id = 'tta-joy';
   const knob = el('div', null, joy); knob.id = 'tta-knob';
   const jump = el('div', 'pad', hud); jump.id = 'tta-jump'; jump.textContent = 'JUMP';
+  const sprint = el('div', 'pad', hud); sprint.id = 'tta-sprint'; sprint.setAttribute('aria-label', 'Sprint');
+  if (ICONS.sprint) sprint.style.backgroundImage = 'url(' + ICONS.sprint + ')'; else sprint.textContent = 'SPRINT';
   const cam = el('div', 'pad', hud); cam.id = 'tta-cam'; cam.textContent = 'CAM';
   const act = el('div', 'pad', hud); act.id = 'tta-act'; act.textContent = 'ACTION';
   const tasks = el('div', 'pad', hud); tasks.id = 'tta-tasks'; tasks.textContent = 'TASKS';
@@ -958,12 +960,13 @@
     if (v !== an.sent) { an.sent = v; T.joy = v; if (!an.logged && v !== '0,0') { an.logged = true; try { plog('JS| analog stick first push ' + v + ' sensitivity ' + stickSens()); } catch (e) {} } }
   }
   layouts.push(() => {
-    const js = 150 * sc, jb = 92 * sc, cb = 58 * sc, pb = 112 * sc;
+    const js = 150 * sc, jb = 92 * sc, cb = 58 * sc, sb = 62 * sc, pb = 112 * sc;
     place(joy, Math.max(SAFE.l, 24) + 20 * sc, H - js - Math.max(SAFE.b, 16) - 24 * sc, js, js);
     const kd = js * 0.42; Object.assign(knob.style, { width: kd + 'px', height: kd + 'px', left: (js - kd) / 2 + 'px', top: (js - kd) / 2 + 'px' });
     const jx = W - jb - Math.max(SAFE.r, 24) - 30 * sc, jy = H - jb - Math.max(SAFE.b, 16) - 130 * sc;
     place(jump, jx, jy, jb, jb);
-    place(cam, jx + (jb - cb) / 2, jy - cb - 16 * sc, cb, cb); cam.style.fontSize = cb * 0.26 + 'px';
+    place(sprint, jx + (jb - sb) / 2, jy - sb - 16 * sc, sb, sb);
+    place(cam, jx + (jb - cb) / 2, jy - sb - cb - 32 * sc, cb, cb); cam.style.fontSize = cb * 0.26 + 'px';
     // ACTION sits lower than JUMP, nearer the thumb (players kept missing it when throwing in Field Offices), but clear of the screen's bottom edge
     place(act, jx - jb - 20 * sc, Math.min(jy + 70 * sc, H - jb - Math.max(SAFE.b, 16) - 8 * sc), jb, jb); act.style.fontSize = jb * 0.26 + 'px';
     place(fps, W / 2 - 40 * sc, Math.max(SAFE.t, 6) + 4 * sc, 80 * sc, 20 * sc); fps.style.fontSize = 13 * sc + 'px';
@@ -1001,6 +1004,14 @@
   bindHold(joy, joyUpdate, () => { joy.classList.remove('down'); joyReset(); }, joyUpdate); joy.classList.remove('down');
   joy.addEventListener('pointerdown', () => joy.classList.remove('down'));
   bindHold(jump, () => { st.j = 1; pushInput(); }, () => { st.j = 0; pushInput(); });
+  let sprintOn = false;
+  function sprintSet(on, send) {
+    if (on === sprintOn) return;
+    sprintOn = on;
+    sprint.classList.toggle('on', on);
+    if (send) T.sprintN++;
+  }
+  bindHold(sprint, () => { sprintSet(!sprintOn, true); }, () => {});
   bindHold(cam, () => { T.camN++; }, () => {});
   bindHold(act, () => { st.a = 1; pushInput(); }, () => { st.a = 0; pushInput(); });
   // TASKS presses the game's tasks key (End): the key going down shows the task list, coming up hides it, so a tap shows it and the next tap hides it
@@ -1023,12 +1034,13 @@
     if (hudVisible && !vis) { joyReset(); st.a = st.pl = st.pr = 0; pushInput(); }
     hudVisible = vis;
     if (!+uiArgs[0] || (!vis && !padUsed)) tasksSet(false);   // (a controller's Y still opens the task list with the controls hidden)
-    [joy, jump, cam, tasks].forEach((n) => { n.style.display = vis ? '' : 'none'; });
+    if (!+uiArgs[0]) sprintSet(false, false);
+    [joy, jump, sprint, cam, tasks].forEach((n) => { n.style.display = vis ? '' : 'none'; });
     act.style.display = (vis && +action) ? '' : 'none';
     const tg = vis && +tug;
     padl.style.display = padr.style.display = tg ? '' : 'none';
   };
-  [joy, jump, cam, tasks, act, padl, padr].forEach((n) => { n.style.display = 'none'; });
+  [joy, jump, sprint, cam, tasks, act, padl, padr].forEach((n) => { n.style.display = 'none'; });
 
   // Game controller (standard layout, e.g. Android handhelds): presses the on-screen controls. Left stick or d-pad is the stick,
   // A is JUMP, B is ACTION, X is CAM, Y is TASKS, L1/R1 are the tug-of-war buttons. Only when the game would show the controls (even if
