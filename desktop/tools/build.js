@@ -1,6 +1,7 @@
 'use strict';
 // Builds the desktop app.   node tools/build.js win     ->  out/TTAnywhere-win32-x64/TTAnywhere.exe   (then tools/make_zip.py makes the update zip)
 //                           node tools/build.js linux   ->  out/TTAnywhere-<version>-x86_64.AppImage
+//                           node tools/build.js mac     ->  out/TTAnywhere-<version>-mac-universal.{dmg,zip}
 // The version number is the repository's VERSION file (one number for every platform).
 const fs = require('fs');
 const path = require('path');
@@ -36,8 +37,10 @@ if (target === 'win') {
   return;
 } else if (target === 'linux') {
   run('npx', ['--no-install', 'electron-builder', '--linux', 'AppImage', '--publish', 'never']);
+} else if (target === 'mac') {
+  run('npx', ['--no-install', 'electron-builder', '--mac', '--publish', 'never']);
 } else {
-  console.error('usage: node tools/build.js win|linux');
+  console.error('usage: node tools/build.js win|linux|mac');
   process.exit(2);
 }
 console.log('built version ' + version + ' for ' + target);

@@ -13,6 +13,10 @@ on:
         description: "also build the iPhone and iPad app (the costly macOS minutes)"
         type: boolean
         default: true
+      macos:
+        description: "also build the macOS desktop app (.dmg and .zip)"
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -44,7 +48,7 @@ jobs:
         run: |
           if ! gh release view "v${{ steps.v.outputs.version }}" >/dev/null 2>&1; then
             gh release create "v${{ steps.v.outputs.version }}" --draft --title "Toontown: Anywhere ${{ steps.v.outputs.version }}" \
-              --notes "Windows: download TTAnywhere-Setup.exe (not code-signed yet, so SmartScreen may warn: More info, then Run anyway). Linux and Steam Deck: download TTAnywhere-x86_64.AppImage, make it executable and run it. Android: download TTAnywhere.apk (or add the repo to Obtainium). iPhone and iPad: add the source https://github.com/${{ github.repository }}/releases/latest/download/altstore.json to SideStore or AltStore. Installed apps update themselves."
+              --notes "Windows: download TTAnywhere-Setup.exe (not code-signed yet, so SmartScreen may warn: More info, then Run anyway). macOS: download TTAnywhere-mac-universal.dmg (not notarized yet, so right-click -> Open or allow in Privacy & Security). Linux and Steam Deck: download TTAnywhere-x86_64.AppImage, make it executable and run it. Android: download TTAnywhere.apk (or add the repo to Obtainium). iPhone and iPad: add the source https://github.com/${{ github.repository }}/releases/latest/download/altstore.json to SideStore or AltStore. Installed apps update themselves."
           fi
 
   ios:
@@ -214,9 +218,82 @@ jobs:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: gh release upload "v$VERSION" desktop/release/* --clobber
 
+  macos:
+    needs: prepare
+    if: github.ref_type == 'tag' || inputs.macos
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Install the build tools
+        run: |
+          python -m pip install pillow cryptography
+          cd desktop && npm install --no-audit --no-fund
+
+      - name: Make the app icon
+        run: |
+          python ios/panda_ios/make_icon.py desktop/build/icon
+          cp desktop/build/icon/AppIcon-1024.png desktop/assets/icon.png
+
+      - name: Build the macOS app
+        working-directory: desktop
+        run: node tools/build.js mac
+
+      - name: Check that the built app starts and loads the game page
+        working-directory: desktop
+        run: |
+          export TTA_SELFTEST_OUT="$RUNNER_TEMP/selftest.txt"
+          APP_BIN="$PWD/out/mac-universal/Toontown Anywhere.app/Contents/MacOS/Toontown Anywhere"
+          if ! "$APP_BIN" --selftest; then
+            echo "the built app failed its self-test"; cat "$TTA_SELFTEST_OUT" 2>/dev/null; exit 1
+          fi
+          cat "$TTA_SELFT_OUT"
+
+      - name: Sign the update list
+        working-directory: desktop
+        env:
+          TTA_UPDATE_KEY: ${{ secrets.TTA_UPDATE_KEY }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          if [ -n "$TTA_UPDATE_KEY" ]; then
+            printf '%s' "$TTA_UPDATE_KEY" > "$RUNNER_TEMP/update.key"
+            python tools/sign_tool.py check "$RUNNER_TEMP/update.key"
+            python tools/sign_tool.py publish "$RUNNER_TEMP/update.key" "out/TTAnywhere-$VERSION-mac-universal.zip" release --platform macos \
+              --url "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/TTAnywhere-$VERSION-mac-universal.zip"
+            rm -f "$RUNNER_TEMP/update.key"
+          else
+            mkdir -p release
+            cp "out/TTAnywhere-$VERSION-mac-universal.zip" release/
+          fi
+          cp "out/TTAnywhere-$VERSION-mac-universal.dmg" release/
+          cp "out/TTAnywhere-$VERSION-mac-universal.dmg" release/TTAnywhere-mac-universal.dmg
+
+      - name: Keep the files (manual runs)
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-release-files
+          path: desktop/release/*
+          retention-days: 7
+
+      - name: Add the macOS files to the release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: gh release upload "v$VERSION" desktop/release/* --clobber
+
   publish:
     if: github.ref_type == 'tag'
-    needs: [prepare, windows, linux, ios, android]
+    needs: [prepare, windows, linux, macos, ios, android]
     # (a tag always builds every platform)
     runs-on: ubuntu-latest
     steps:

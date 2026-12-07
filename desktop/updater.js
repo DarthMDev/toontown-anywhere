@@ -12,7 +12,7 @@ const { Readable } = require('stream');
 const { pipeline } = require('stream/promises');
 const PUBLIC_KEY_HEX = require('./updatekey');
 
-const PLATFORM_FILE = process.platform === 'win32' ? 'windows.json' : 'linux.json';
+const PLATFORM_FILE = process.platform === 'win32' ? 'windows.json' : process.platform === 'darwin' ? 'macos.json' : 'linux.json';
 const DEFAULT_BASE = 'https://github.com/lPuffyy/toontown-anywhere/releases/latest/download/';
 
 function updateBase() {
@@ -95,9 +95,35 @@ function applyLinux(file) {
   fs.rmSync(file, { force: true });
 }
 
+function applyMac(dataRoot, zipFile) {
+  const idx = process.execPath.indexOf('.app/Contents/MacOS/');
+  if (idx < 0) return;
+  const appBundle = process.execPath.slice(0, idx + 4);
+  const stage = path.join(dataRoot, 'update', 'staged');
+  fs.rmSync(stage, { recursive: true, force: true });
+  fs.mkdirSync(stage, { recursive: true });
+  const r = spawnSync('ditto', ['-xk', zipFile, stage]);
+  if (r.status !== 0) throw new Error('could not unpack the update');
+  fs.rmSync(zipFile, { force: true });
+  const apps = fs.readdirSync(stage).filter((n) => n.endsWith('.app'));
+  if (!apps.length) throw new Error('the update has no app bundle in it');
+  const src = path.join(stage, apps[0]);
+  const sh = path.join(dataRoot, 'update', 'apply.sh');
+  fs.writeFileSync(sh,
+    '#!/bin/sh\n' +
+    'while kill -0 ' + process.pid + ' 2>/dev/null; do sleep 0.2; done\n' +
+    'rm -rf "' + appBundle + '" && mv "' + src + '" "' + appBundle + '"\n' +
+    'rm -rf "' + stage + '"\n');
+  fs.chmodSync(sh, 0o755);
+  app.once('will-quit', () => {
+    try { spawn('/bin/sh', [sh], { detached: true, stdio: 'ignore' }).unref(); } catch (e) { /* next start tries again */ }
+  });
+}
+
 async function check(dataRoot, log) {
   if (!app.isPackaged && !process.env.TTA_FORCE_SHELL_UPDATE) return;       // running from source: nothing to replace
   if (process.platform === 'linux' && !process.env.APPIMAGE) return;        // only the AppImage can replace itself
+  if (process.platform === 'darwin' && !process.execPath.includes('.app/Contents/MacOS/')) return;
   const base = updateBase();
   const data = await fetchBytes(base + PLATFORM_FILE);
   const sig = (await fetchBytes(base + PLATFORM_FILE + '.sig')).toString('ascii');
@@ -111,7 +137,9 @@ async function check(dataRoot, log) {
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, path.basename(m.file));
   await download(url, file, Number(m.size), m.sha256);
-  if (process.platform === 'win32') applyWindows(dataRoot, file); else applyLinux(file);
+  if (process.platform === 'win32') applyWindows(dataRoot, file);
+  else if (process.platform === 'darwin') applyMac(dataRoot, file);
+  else applyLinux(file);
   log('version ' + m.version + ' will start next time');
 }
 

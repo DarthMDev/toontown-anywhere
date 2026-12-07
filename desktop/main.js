@@ -21,6 +21,7 @@ let SERVER_HOST = 'toontown.puffsco.com';
 try { SERVER_HOST = new URL(SERVER).hostname; } catch (e) { /* keep the default */ }
 
 const IS_WIN = process.platform === 'win32';
+const IS_MAC = process.platform === 'darwin';
 const SELFTEST = argv.includes('--selftest');         // CI: load the page, report, quit
 const UNINSTALL = IS_WIN && argv.includes('--uninstall');
 
@@ -106,10 +107,10 @@ function createWindow() {
   });
   if (!SELFTEST) win.on('close', () => saveState(win));
 
-  // F11 or Alt+Enter: full screen (the page itself may also ask for it)
+  // F11, Alt+Enter, or Cmd+Ctrl+F (macOS): full screen (the page itself may also ask for it)
   win.webContents.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown') return;
-    if (input.key === 'F11' || (input.alt && input.key === 'Enter')) {
+    if (input.key === 'F11' || (input.alt && input.key === 'Enter') || (IS_MAC && input.meta && input.control && input.key.toLowerCase() === 'f')) {
       event.preventDefault();
       win.setFullScreen(!win.isFullScreen());
     }
@@ -188,7 +189,13 @@ function startNormally() {
     }
   });
   app.whenReady().then(() => {
-    Menu.setApplicationMenu(null);
+    if (IS_MAC) {
+      Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }]));
+      const iconFile = path.join(__dirname, 'assets', 'icon.png');
+      if (!app.isPackaged && app.dock && fs.existsSync(iconFile)) app.dock.setIcon(iconFile);
+    } else {
+      Menu.setApplicationMenu(null);
+    }
     session.defaultSession.setUserAgent(session.defaultSession.getUserAgent() + ' TTAWebWrap/1');
     const allowed = new Set(['fullscreen', 'pointerLock', 'clipboard-sanitized-write', 'keyboardLock']);
     session.defaultSession.setPermissionRequestHandler((wc, permission, cb) => cb(allowed.has(permission)));
