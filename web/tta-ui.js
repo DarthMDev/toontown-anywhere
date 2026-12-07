@@ -1043,7 +1043,7 @@
   [joy, jump, sprint, cam, tasks, act, padl, padr].forEach((n) => { n.style.display = 'none'; });
 
   // Game controller (standard layout, e.g. Android handhelds): presses the on-screen controls. Left stick or d-pad is the stick,
-  // A is JUMP, B is ACTION, X is CAM, Y is TASKS, L1/R1 are the tug-of-war buttons. Only when the game would show the controls (even if
+  // A is JUMP, B is ACTION, X is CAM, Y is TASKS, L1/R1 are the tug-of-war buttons, L3 is SPRINT. Only when the game would show the controls (even if
   // the player hid them), and not while typing. Like a keyboard, using one hides the on-screen controls (On-screen controls: Auto).
   let padPrev = [], padSeen = false, padUsed = false;
   requestAnimationFrame(function padPoll() {
@@ -1064,9 +1064,10 @@
     for (const k in n) if (n[k] !== gp[k]) { gp[k] = n[k]; ch = true; }
     if (ch) pushInput();
     an.pad = on ? shape(ax(0), -ax(1)) : [0, 0]; pushAnalog();
-    const now = [btn(2), btn(3)];
+    const now = [btn(2), btn(3), btn(10)];
     if (now[0] && !padPrev[0]) T.camN++;
     if (now[1] && !padPrev[1]) { gameFocus(); tasksSet(!tasksOn); }
+    if (now[2] && !padPrev[2]) sprintSet(!sprintOn, true);
     padPrev = now;
   });
 
